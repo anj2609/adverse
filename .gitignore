@@ -17,3 +17,8 @@ prototype/server/node_modules/
 .claude/
 *.tsbuildinfo
 .DS_Store
+clones/
+
+# Release builds are over GitHub's 100 MB file limit
+release/*.apk
+release/*.aab

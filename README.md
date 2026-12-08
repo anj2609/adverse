@@ -1,243 +1,250 @@
 # AdForge
 
-Shows advertisers' ads **on the pictures inside a Flutter app**, and takes them off again the moment you say stop,
-without rebuilding or republishing the app.
+AdForge puts ads **on top of the pictures inside a mobile app**, and takes them off again the moment you say stop, without
+rebuilding or republishing the app.
 
-1. **Upload the app's project as a zip.** AdForge finds every picture in it: pictures shipped inside the app, and photos
-   it loads from the internet. For each one you see where the code uses it.
-2. **Pick the pictures that may carry ads** ("ad slots").
-3. **Put your ads on them.** Your ads are already in the ads library. The app's picture stays, and the ad is drawn on top of
-   it, in a corner, the centre or a strip along the bottom, at the size you choose. Any ad fits any picture.
-4. **Stop.** One click stops the ad on one picture, every ad in the app, or one ad everywhere. A running app drops it within
-   about a second and shows its plain picture again.
+> **Example.** A fitness app shows a photo of a breakfast bowl. In the AdForge portal you put a juice brand's ad on that
+> photo. A second later, everyone who has the app open sees the photo with the juice ad in the corner. Click **Stop ad**,
+> and a second later the plain photo is back.
 
-The app needs AdForge **once**, and AdForge adds itself: after the scan, **Download app ready for ads** gives back the same
-project with AdForge inside (its folder, its packages, one line around `runApp`, this server's address and the app's ID). The
-developer builds and publishes that as usual, once. No key is needed. After that release, everything above happens from the
-dashboard. (Apps can also place an `AdForgeImage` widget for an explicit ad box with an "Ad" label: the original model.)
+This page explains what the project does and how to run it. Developer-level detail (API, rules, security, tests) is in
+[docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+---
+
+## The idea in 4 steps
+
+1. **Upload the app.** You give the portal the app's project as a `.zip`. AdForge finds every picture in it: pictures
+   that ship inside the app, and photos the app loads from the internet.
+2. **Choose the pictures that may carry ads.** Tick them. These become the app's "pictures ready for ads".
+3. **Put an ad on a picture.** Pick an ad from your ads library, drag it where you want it, set its size and rounded
+   corners, and click **Show this ad**. The app's own picture stays, and the ad is drawn on top of it.
+4. **Stop it whenever you want.** Stop one ad, every ad in an app, or one ad everywhere. Open apps drop it within about a
+   second.
+
+The app needs AdForge added **once**. The portal does that for you: **Download app ready for ads** returns the same project
+with AdForge inside. The developer builds and publishes that version as usual. After that, every ad change happens from the
+portal, with no new app release. No key or password is needed inside the app.
+
+```mermaid
+flowchart LR
+  A["You, in the portal<br/>(web page)"] -- "put ad / stop ad" --> B["AdForge server<br/>(backend + database)"]
+  B -- "which ad goes on which picture<br/>(within about a second)" --> C["The app on people's phones"]
+  C -- "draws the ad on top of its own picture" --> C
 ```
-adverse/
-  backend/        FastAPI + PostgreSQL + SQLAlchemy + Alembic     (management API, runtime API, campaign engine)
-  dashboard/      Next.js + TypeScript + Tailwind                 (the admin UI)
-  flutter_demo/   Flutter + Riverpod                              (FocusFlow, a demo app wired to AdForge)
-  storage/        uploaded images (local disk storage backend)
-  prototype/      an earlier Node/SQLite prototype, kept for reference only
-```
 
-## What AdForge can and cannot do
+---
 
-**Works with no app update**, once the app contains AdForge: any PNG/JPEG/WebP the app shows with `Image.asset` /
-`AssetImage` (shipped inside it) or `Image.network` / `NetworkImage` (loaded from a web address found in its code) can carry an
-ad on top; changing the ad, its spot or size; scheduling; stopping one ad, every ad in the app, or one ad everywhere; a new
-scan of a newer app version.
+## What's in this repository
 
-**Can't be done without an app update:** an installed app that does not contain AdForge cannot be changed from outside (no
-system can do that). Also out of reach: SVGs, pictures whose address is built at runtime (from an API response) rather than
-written in the code, `Image.network` calls that send custom headers, new screens, layout or logic changes. AdForge never ships
-or runs code.
+| Folder | What it is | Built with |
+|---|---|---|
+| `backend/` | The server. Stores apps, pictures and ads, scans zips, and tells apps which ad to show. | Python, FastAPI, PostgreSQL |
+| `dashboard/` | The portal: the web page where you do everything. | Next.js (React), TypeScript |
+| `flutter_demo/` | **FocusFlow**, a small demo app with AdForge already inside. `flutter_demo/lib/adforge/` is the AdForge part that gets added to any app. | Flutter |
+| `storage/` | Where uploaded ad images and picture previews are saved (empty in git). | – |
+| `docs/` | The technical reference. | – |
+| `prototype/` | An early first version, kept only for reference. Not needed. | Node.js |
 
-**How fast:** an app in the foreground keeps one request waiting on the server, so a new ad or a stop reaches it in about a
-second. A backgrounded app stops listening and catches up when it's reopened. An offline app can't be reached; if it can't
-refresh for `RUNTIME_MAX_STALE_SECONDS` (default 6 h) it stops showing ads by itself.
+---
 
-**Photos the app crops.** Apps usually crop photos to fit a box (FitFlow shows a tall photo as a wide banner). For photos
-from the internet the ad is kept inside the part that stays visible for any crop from a 4:5 box to a 2:1 banner, so a
-"bottom right" ad is bottom right of what people actually see. Pictures shipped in the app use the whole picture.
+## Run it on your computer
 
-## Run it locally
+### What you need installed
 
-You need Python 3.12, Node 20+, PostgreSQL 14+ and Flutter 3.x.
+- **Python 3.12**
+- **Node.js 20** or newer
+- **PostgreSQL 14** or newer (the database)
+- **Flutter 3.x** (only to run the demo app)
+
+### Step 1: settings file (`.env`)
+
+The settings file is not in git, because it can hold passwords. Make your own from the template:
 
 ```bash
-# 1. database
+cp .env.example .env
+```
+
+Open `.env` and change at least these three lines:
+
+| Setting | What to put |
+|---|---|
+| `DATABASE_URL` | How to reach your PostgreSQL database. For example `postgresql+psycopg://postgres@localhost:5432/adforge` if your Postgres user is `postgres` with no password. |
+| `SECRET_KEY` | Any long random text (32+ characters). Make one with `openssl rand -hex 32`. |
+| `ADMIN_PASSWORD` | The password you'll use to log in to the portal. |
+
+Leave `STORAGE_PATH=../storage` as it is. The server runs from inside `backend/`, so this points to the project's `storage/`
+folder. Every setting is explained in [What the settings do](#what-the-settings-do) below.
+
+### Step 2: database
+
+```bash
 createdb adforge
-cp .env.example .env            # edit DATABASE_URL, SECRET_KEY (32+ chars), ADMIN_PASSWORD
+```
 
-# 2. backend  ->  http://localhost:8000  (interactive API docs at /docs)
+### Step 3: backend (the server), at http://localhost:8000
+
+```bash
 cd backend
-python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/alembic upgrade head
-.venv/bin/python -m app.seed                   # creates the administrator from ADMIN_EMAIL / ADMIN_PASSWORD
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/alembic upgrade head        # creates the database tables
+.venv/bin/python -m app.seed          # creates your portal login (from ADMIN_EMAIL / ADMIN_PASSWORD)
 .venv/bin/uvicorn app.main:app --port 8000
+```
 
-# 3. dashboard  ->  http://localhost:3000
+Leave it running. http://localhost:8000/docs lists everything the server can do.
+
+### Step 4: the portal, at http://localhost:3000
+
+In a second terminal:
+
+```bash
 cd dashboard
 npm install
 NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
-
-# 4. register the demo app (uploads its project zip, makes ad slots) and sample ads, then run it (no key needed)
-cd backend && .venv/bin/python scripts/register_demo_app.py --password '<ADMIN_PASSWORD>' --zip-out /tmp/focusflow.zip
-cd flutter_demo && flutter run -d chrome --dart-define-from-file=dart_defines.json     # or -d macos / an emulator
 ```
 
-Android emulators reach your machine at `10.0.2.2`; set `ADFORGE_URL` in `dart_defines.json` accordingly.
+Open http://localhost:3000 and log in:
 
-**Docker:** `cp .env.example .env`, set `SECRET_KEY` and `ADMIN_PASSWORD`, then `docker compose up --build`
-(dashboard `:3000`, API `:8000`). The compose file was written but not run in the environment this was built in (no Docker there).
+- **Email:** `admin@adforge.local` (or the `ADMIN_EMAIL` you set)
+- **Password:** the `ADMIN_PASSWORD` from your `.env`
 
-Roles: **viewer** (read), **editor** (upload creatives, create and submit campaigns, register placements),
-**admin** (everything: approvals, direct and bulk assignment, pause/expire, rollback, restore fallback, keys).
-`python -m app.seed --demo-users` also creates `editor@adforge.local` and `viewer@adforge.local` with the admin password.
+The login is created only once, at `python -m app.seed`. Changing `.env` later does not change it.
+If you have no `.env` at all, the password is `adforge-admin`.
 
-## Try it: zip in, ads on, stop
+### Step 5 (optional): the demo app FocusFlow
 
-The dashboard shows only two pages, **Apps** and **Ads**. (Campaigns, approvals, the audit log and the runtime test still
-exist in the API and at `/campaigns`, `/audit` and `/demo-preview`, but are left out of the menu.)
-
-1. **Ads → Upload an ad**: a picture and a name. Your own uploads are approved at once.
-2. **Apps → Add app**: a name (the ID is made from it). No key.
-3. On the app's page: **1 Upload the app** (the project zip) → **2 Choose the pictures that get ads** (tick, then
-   **Use N pictures for ads**; *remove* takes one back) → **3 Download app ready for ads**, then build it as usual (if the
-   project has no android/ios/web folder, run `flutter create .` once first), for example `flutter run -d chrome`.
-   `ADFORGE.txt` in the zip lists exactly what was changed. `flutter_demo/` (FocusFlow) is an app connected the same way.
-4. **Put ads on pictures** → **Put an ad on it** → pick an ad, drag it where you want it on the picture, set **Size** and
-   **Rounded corners** → **Show this ad**. About a second later the app shows its photo with your ad on top. **Move or resize**
-   on the card changes it later, and the app redraws. (Positions are saved as shares of the picture, so every screen agrees.
-   Apps built before this change ignore dragged spots and rounding: download step 3 again for them.)
-5. **Stop ad** on a card, or **Stop all ads**: the plain photo is back within about a second. **Turn ads back on** restores them.
-   **Stop this ad everywhere** (on the ad, under Ads) takes one ad off every picture.
-6. To remove an app: its page → **Delete this app** (bottom) → type its ID. Installed copies stop showing ads at their next check.
-
-Prefer curl? `GET /api/v1/runtime/fitflow/config` (add `?wait=25` with `If-None-Match` to watch it wait for a change).
-`/demo-preview` in the dashboard shows the same document.
-
-## How it decides what to show
-
-One creative per placement at a time. Server-side only; the app never decides eligibility.
-
-A campaign assignment is **eligible** when all of these hold: the placement is active; the campaign is approved, not paused,
-and now is inside `[start, end)`; the creative is approved and active; and the creative still satisfies the placement's rules.
-
-Campaign states: `draft → pending_approval → approved`, then derived from the clock `scheduled → active → expired`;
-plus `paused`, `rejected`, and a manual `expired` (end now).
-
-**Precedence** among eligible assignments for one placement: highest campaign **priority** wins; ties go to the campaign that
-**started most recently** (no start time counts as earliest), then the newest assignment, then the lowest id. Deterministic.
-**No silent overwrites:** two campaigns that are pending/approved/paused with the *same* priority and *overlapping* dates cannot
-both claim a placement. Submitting, approving, resuming, editing dates, or assigning is refused with `409 assignment_conflict`
-naming the other campaign. Different priorities are allowed and the preview says who will win (it only counts rivals that can still
-serve during the new assignment's dates: not drafts, rejected or ended campaigns). When the winner ends or is paused, the
-next-best eligible one takes over; if none, the app shows its fallback.
-
-**Config version** is per application and moves only when what the app would be told changes, including by the clock (a campaign
-starting or ending on its own). The runtime response carries an `ETag` and the app sends `If-None-Match`, so unchanged configs cost a `304`.
-
-**Stopping.** Per slot: **Stop ad** removes its assignments (the app shows its original). Whole app: **Stop all ads** sets the
-app's ads switch off; the runtime then answers with `ads_enabled: false` and no creatives (a normal answer, so apps drop what they
-show; an error would leave their last good config on screen), and assignments are kept for **Resume**. One ad everywhere:
-**Deactivate** it in the creative library. Every stop moves the config version, which releases waiting apps at once.
-
-**Ad slots** (pictures found in the app) accept any ad: the app draws it on top of its own picture, at the slot's
-position and size, keeping the ad's shape. The picture keeps its pixel size, so the app's layout never moves.
-
-**Direct / bulk assignment** (admin) creates an auto-approved one-off campaign (priority 5 unless you set one) holding the
-assignments. Re-assigning a placement replaces its previous direct assignment, and rolling back restores it. Bulk validates every
-placement first: *all or nothing* (default) changes nothing if any placement can't take the creative, *partial* applies the valid ones.
-Per-placement results are returned and stored; failed attempts are audited too.
-
-## API
-
-Interactive docs: `http://localhost:8000/docs`.
-
-| Area | Prefix | Auth |
-|---|---|---|
-| Sign in | `POST /api/v1/auth/login` | none (rate limited) |
-| Management | `/api/v1/admin/...` applications, placements, creatives, campaigns, assignments, bulk-operations, audit, overview | bearer token, role-checked |
-| Scans | `POST /api/v1/admin/applications/{id}/scans` (zip), `GET …/scans`, `GET /api/v1/admin/scans/{id}`, `POST …/scans/{id}/slots` | bearer token, editor |
-| App ready for ads | `POST /api/v1/admin/applications/{id}/ready-zip` (zip in, zip out; header `X-AdForge-Report` says what changed) | bearer token, editor |
-| Delete an app | `DELETE /api/v1/admin/applications/{id}?confirm=<its ID>` (its slots, scans, campaigns go; the ads library stays) | bearer token, admin |
-| Ads switch | `PUT /api/v1/admin/applications/{id}/integration {"enabled": false}` stops every ad in the app | bearer token, admin |
-| Runtime | `GET /api/v1/runtime/{application_id}/config[?wait=25]` | none: the application ID (a runtime key only if `RUNTIME_REQUIRE_KEY=true`) |
-| Images | `GET /media/{folder}/{file}` | public, content-addressed, strict key pattern |
-
-Errors are always `{"error": {"code", "message", "details"}}`. Collections are paginated (`page`, `page_size`).
-
-Runtime response (schema v1): `application_id`, `config_version`, `server_time`, `ttl_seconds`, `next_change_at`, `ads_enabled`,
-`max_stale_seconds`, and per active placement `placement_id`, `integration` (`widget`, `asset` for a picture in the app, `remote`
-for a photo from the internet), `asset_path` (the picture's file name or web address), `asset_keys` (every file name of a bundled
-picture, one per screen density), `render` (for ad slots: `ad_position`, `ad_size`, `ad_area`), `fallback` and `creative` (`null`,
-or id, version, url, sha256, size, advertiser, campaign id and status, validity window). Nothing administrative is included.
-With `If-None-Match` and `?wait=N` the server holds the request (up to `RUNTIME_LONG_POLL_SECONDS`, default 25) and answers as
-soon as the config changes, else `304`. Waiting requests hold no database connection.
-
-## Security notes
-
-* Admin API: JWT bearer, roles `viewer < editor < admin`, scrypt password hashes, rate-limited login, CORS limited to `CORS_ORIGINS`.
-* Runtime: apps connect with their application ID alone. The runtime config is read-only, answers for that one app, holds no administrative data and only says what that app would show anyway; requests are rate limited per client. Set `RUNTIME_REQUIRE_KEY=true` to also require each app's runtime key (stored hashed, shown once, rotatable); the dashboard then shows keys again. CORS is open only on runtime and image routes, which carry no cookies or admin rights.
-* Uploads: decoded with Pillow, never trusted by extension or declared type; PNG/JPEG/WebP only, size and dimension limits, animated and corrupt files refused, decompression-bomb guard, thumbnails generated, content-addressed filenames. Storage keys are server-generated and validated against a strict pattern, so no client value reaches the filesystem. The AdForge server never fetches remote URLs: photos from the internet are previewed by the admin's browser and drawn on by the app itself. `destination_url` must be `http(s)`.
-* Project zips are read in place and never stored or extracted: entry-count, total-size and compression-ratio limits (zip bombs),
-  unsafe paths and symlinks ignored, build output and platform folders skipped, pictures decoded with Pillow. Only previews and findings are kept.
-* The Flutter app holds no admin credentials. It verifies each downloaded image against the SHA-256 in the config before caching it, and never downloads code.
-* Rate limiting is in-memory (single process). Use a shared store if you scale out. Each waiting app request is one open HTTP
-  connection on the server (one DB query a second while it waits), fine for this MVP; at scale put a push channel or a shared notifier behind it. Change `SECRET_KEY` and the admin password before deploying.
-
-## Storage
-
-Binary files go through a small `Storage` interface (`save/read/exists/delete`) in `backend/app/services/storage.py`. Local disk
-is built in (`STORAGE_PATH`). For S3 or GCS, add a class with those four methods and select it in `get_storage()`. Metadata and
-references live in PostgreSQL; images never do. Original app assets (the fallbacks), AdForge creatives and the optional fallback
-*previews* used by the dashboard are three separate things; AdForge never writes to an app's own assets.
-
-## Flutter integration
-
-Everything under `flutter_demo/lib/adforge/` is app-agnostic and can be lifted into a package: models and strict parsing, HTTP
-client (with the waiting request), `AdForgeService` (restore, fetch, ETag, ad download, hash check, prune, staleness),
-`ConfigStore` (last-known-good), `AssetCache`, logger, Riverpod providers, `ad_overlay.dart` (where the ad goes, and drawing it),
-`AdForgeAssetBundle`, and two widgets.
-
-```dart
-runApp(const AdForgeScope(child: MyApp()));       // the whole integration; or ProviderScope(child: AdForgeAssets(child: MyApp()))
-```
-
-**Download app ready for ads** does this for you, and puts the server address and app ID in `lib/adforge/connection.dart`.
-By hand: copy the folder, add `flutter_riverpod`, `http`, `shared_preferences`, `path_provider` and `crypto` to `pubspec.yaml`,
-wrap `runApp`, and build with `--dart-define=ADFORGE_URL=…` and `--dart-define=ADFORGE_APP_ID=…` (add `ADFORGE_VERBOSE=true`
-to print AdForge's log in a release build). The app's code stays as it is:
-
-* **Pictures shipped in the app** load through `AdForgeAssetBundle`: when one has an ad, the app gets that picture with the ad
-  drawn on top, same pixel size, for every screen density.
-* **Photos from the internet**: `Image.network` looks the photo up in Flutter's image cache by its address first. AdForge puts
-  "the photo with the ad on top" there (it downloads the photo the way the app would, and draws the ad on it); on stop it takes
-  it out and the app loads the plain photo again. On web the photo's host must allow cross-origin requests, as the app itself needs.
-
-When anything changes the app's pictures are looked up again once; the app itself is never restarted or remounted.
-Ads are downloaded and hash-checked before they show. Everything falls back to the app's own picture on no ad, a failed
-download, ads stopped, or a config older than the staleness limit. `AdForgeImage(placementId: …)` remains for explicit spots
-with an "Ad" label (listed in a `PlacementRegistry`).
-
-## Tests
+This adds FocusFlow to the portal, with a few sample ads, then starts it in Chrome:
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q       # 66 tests, PostgreSQL (TEST_DATABASE_URL, default .../adforge_test)
-cd flutter_demo && flutter test                  # 48 tests
-cd dashboard && npx tsc --noEmit && npm run build
+cd backend
+.venv/bin/python scripts/register_demo_app.py --password 'YOUR_ADMIN_PASSWORD'
+cd ../flutter_demo
+flutter run -d chrome --dart-define-from-file=dart_defines.json
 ```
 
-Backend: registration, placement uniqueness, upload validation, compatibility, approvals, scheduling by clock, paused/rejected/
-expired campaigns, conflicts, precedence, direct/bulk assignment, rollback, runtime filtering, app ID without a key (and keys
-when required), versioning/ETag/304, audit, rate limit, CORS, migrations match the models, the brief's acceptance flow, two
-unrelated apps on one backend, and `tests/test_asset_slots.py`: zip scanning (variants, SVG, unsafe paths, build output, bad
-zips, photos from the internet named from their code), slots and rescans, any ad on any picture, ad position and size, stop-all
-and resume, a waiting request released by a stop, and `tests/test_ready_zip.py`: the app-ready zip (AdForge added, packages
-added or kept, runApp wrapped once even with brackets in strings, found outside main.dart, original files untouched, twice = once).
+`flutter_demo/dart_defines.json` tells the app where the server is and which app it is:
 
-Flutter: parsing and invalid configs, fetch/304/cache/prune/hash check, offline and last-known-good, `AdForgeImage`, where the
-ad goes (corners, centre, strip, the always-visible part of cropped photos), real pixels of a picture with the ad on top, a photo
-from the internet getting the ad and losing it on stop, the demo's own `Image.asset` with an ad and back without remounting
-the app, staleness, and live updates picking up a new ad and a stop in under 1.5 s.
+```json
+{
+  "ADFORGE_URL": "http://localhost:8000",
+  "ADFORGE_APP_ID": "focusflow"
+}
+```
 
-## Known limits
+On an Android emulator, use `http://10.0.2.2:8000` as `ADFORGE_URL`. That is how the emulator reaches your computer.
 
-* "Download app ready for ads" wraps the first `runApp(...)` it finds; an app that starts in an unusual way is told to add the
-  line by hand. It was checked on FitFlow: the downloaded project builds with no edits.
-* Docker files are untested here (no Docker available). Everything else was run against a real server in a browser, including
-  FitFlow (all photos from the internet): its zip scanned, an ad drawn on its hero photo inside the visible part, and *Stop all
-  ads* removing it in about 1.5 s with no refresh.
-* If Flutter evicts a photo-with-ad from its image cache under memory pressure while it is off screen, that photo shows plain
-  until the next change; pictures shipped in the app don't have this limit.
-* Ads drawn on pictures carry no automatic "Ad" label. Use an ad image that includes one, or `AdForgeImage` where a label is required.
-* The Flutter demo was run on web. Its mobile and desktop builds compile from the same code but were not launched here.
-* Image-only replacements; no click tracking or analytics (out of scope for this MVP).
-* The sample brands (BrewCo, Lumen) and their images are invented stand-ins. Real campaigns must use images the advertiser supplies and approves; AdForge does not generate or invent product images or logos.
-* No automated browser tests for the dashboard; it is type-checked, built and was exercised in a browser.
+### Or: everything with Docker
+
+```bash
+cp .env.example .env      # set SECRET_KEY and ADMIN_PASSWORD
+docker compose up --build
+```
+
+This starts the database, server and portal together, creates the tables and the login, and serves the portal at
+http://localhost:3000. (The Docker files were written but not yet tried.)
+
+---
+
+## Using the portal
+
+The portal has two pages: **Apps** and **Ads**.
+
+**1. Add your ads.** **Ads → Upload an ad**: choose a picture (PNG, JPEG or WebP) and give it a name.
+
+**2. Add an app.** **Apps → Add app**: type the app's name. Its **app ID** is made from the name (for example `focusflow`).
+The app uses this ID to get its ads.
+
+**3. On the app's page, follow the three steps:**
+   1. **Upload the app.** The project as a `.zip` (its `pubspec.yaml`, `lib/` and `assets/` are enough).
+   2. **Choose the pictures that get ads.** Tick them, then click **Use N pictures for ads**. *Remove* takes one back.
+   3. **Download app ready for ads.** You get the same project with AdForge added. Build and publish it as usual, once.
+      `ADFORGE.txt` inside lists what was changed.
+
+**4. Put ads on pictures.** On the app's page, click **Put ads on pictures**. On a picture's card:
+   - **Put an ad on it**: pick an ad, drag it, set **Size** and **Rounded corners**, then click **Show this ad**.
+   - **Move or resize**: change where the ad sits later.
+   - **Change ad**: swap it for another ad.
+   - **Stop ad**: take it off. The app shows its plain picture again.
+
+**5. Stop everything.** **Stop all ads** at the top of the page removes every ad from that app at once.
+**Turn ads back on** brings them back as they were. Under **Ads**, **Stop this ad everywhere** takes one ad off every app.
+
+### How to check it's working
+
+1. Open the app (for example FocusFlow at http://localhost:8080 or from `flutter run`) next to the portal. Keep both
+   visible: an app in the background stops listening until it's opened again.
+2. Put an ad on a picture the app is showing. Within about a second the app shows it on top of that picture.
+3. Click **Stop ad**. The plain picture comes back.
+4. If nothing happens, open FocusFlow's **Diagnostics** tab. It shows whether the app reached the server and which ad it
+   has for each picture. **Refresh** makes it check right away.
+
+---
+
+## How it works
+
+- **The server keeps the list.** For each app, the server remembers which ad goes on which picture, and where.
+- **The app asks for the list.** An open app keeps one request waiting at the server, at
+  `GET /api/v1/runtime/<app ID>/config`. When you change something in the portal, the server answers right away. That is
+  why changes arrive in about a second.
+- **The app draws the ad itself.** It downloads the ad image, checks it isn't damaged or changed, and draws it on top of
+  its own picture. The picture keeps its size, so the app's layout never moves.
+- **Safe by default.** If there's no ad, the download fails, ads are stopped, or the app can't reach the server for 6 hours,
+  the app shows its own plain picture.
+- **The app never runs new code from AdForge.** Only pictures and their positions are sent.
+
+**What it can't do:**
+- Change an app that doesn't have AdForge inside yet. It must be built once with AdForge.
+- Put ads on SVG pictures, or on photos whose web address comes from a server at runtime instead of being written in the code.
+- Count views or taps, or open a link when an ad is tapped. These aren't built yet.
+
+---
+
+## What the settings do
+
+These live in `.env`. Anything you leave out uses the built-in default (in `backend/app/config.py`).
+
+| Setting | What it does |
+|---|---|
+| `DATABASE_URL` | Where the server keeps its records (apps, pictures, ads, which ad is where). |
+| `SECRET_KEY` | A hidden key that proves a portal login is real. Keep it secret. If it leaks, change it. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first portal login, created by `python -m app.seed`. |
+| `CORS_ORIGINS` | Which web address may use the portal (`http://localhost:3000`). Other websites are blocked. |
+| `STORAGE_BACKEND`, `STORAGE_PATH` | Where uploaded images are saved (`local` disk, in the `storage/` folder). |
+| `PUBLIC_BASE_URL` | The server's public address, used in image links. Leave empty when running locally. |
+| `MAX_UPLOAD_BYTES` | Largest ad image accepted (8 MB). |
+| `MAX_SCAN_BYTES` | Largest app zip accepted (300 MB). |
+| `RATE_LIMIT_LOGIN_PER_MIN` | Login attempts allowed per minute (10), to slow down password guessing. |
+| `RATE_LIMIT_RUNTIME_PER_MIN` | How often one app may ask for its ads per minute (120). |
+| `RUNTIME_REQUIRE_KEY` | `false`: an app only needs its app ID. `true`: each app also needs a secret key. |
+| `RUNTIME_LONG_POLL_SECONDS` | How long an open app's request waits at the server for a change (25 s). This makes changes instant. |
+| `RUNTIME_TTL_SECONDS` | How long an app may reuse the list before checking again (60 s). |
+| `RUNTIME_MAX_STALE_SECONDS` | If an app can't reach the server this long (6 h), it stops showing ads, so a stopped ad can't linger. |
+| `NEXT_PUBLIC_API_URL` | Where the portal finds the server (`http://localhost:8000`). |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Only used by Docker, to create its database. |
+
+**Sharing settings with a teammate:** don't put `.env` on GitHub (it's already ignored). Each person makes their own from
+`.env.example`. If someone really needs your values, send them privately, for example with a password manager.
+
+---
+
+## Running the tests
+
+```bash
+cd backend && .venv/bin/python -m pytest -q      # server tests (needs PostgreSQL; uses a database called adforge_test)
+cd flutter_demo && flutter test                 # app tests
+cd dashboard && npx tsc --noEmit && npm run build   # portal type check and build
+```
+
+---
+
+## Common problems
+
+| Problem | Fix |
+|---|---|
+| Can't log in | Use the email and password from `.env` **at the time you ran** `python -m app.seed`. No `.env`: `admin@adforge.local` / `adforge-admin`. |
+| Portal says it can't reach the server | Is the backend running on port 8000? Is `NEXT_PUBLIC_API_URL` set to `http://localhost:8000`? |
+| The app doesn't show the ad | Is the app in front, not in the background? Is the picture ticked in step 2? Are ads turned on for the app? Check FocusFlow's **Diagnostics** tab. |
+| A dragged position or rounded corners don't show in an app | The app was built before that feature existed. Download it again (step 3) and rebuild. |
+| `createdb: command not found` | PostgreSQL isn't installed, or isn't on your PATH. |

@@ -1,0 +1,12 @@
+{"split": {"2,3": 2, "3,2": 2},
+ "rows": [
+  [["balloon-blue","SQ","fit"],["balloon-yellow","SQ","fit"],["balloon-red","SQ","fit"],["balloon-green","SQ","fit"]],
+  [["lantern-teal","SQ","fit"],["lantern-gold","SQ","fit"],["lantern-violet","SQ","fit"],["lantern-red","SQ","fit"]],
+  [["coin","SQ","fit"],["star","SQ","fit"],["crown","SQ","fit"],["gem","SQ","fit"],["mascot","SQ","fit"]],
+  [["brick-blue","BRICK","fill"],["brick-orange","BRICK","fill"],["brick-purple","BRICK","fill"],["brick-sky","BRICK","fill"]],
+  [["brick-stone","BRICK","fill"],["brick-red","BRICK","fill"],["brick-green","BRICK","fill"],["brick-bonus","BRICK","fill"]],
+  [["paddle-standard","BAR","fit"],["paddle-wide","BAR","fit"],["paddle-sticky","BAR","fit"],["paddle-cannon","BAR","fit"],["paddle-wood","BAR","fit"]],
+  [["block-teal","BAR","cropc"],["block-yellow","BAR","cropc"],["sign_plate","BAR","cropc"]],
+  [["banner","WIDE","cropc"]],
+  [["poster","POSTER","frame"]]
+ ]}
